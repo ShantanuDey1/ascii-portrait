@@ -864,18 +864,28 @@
       musicBtn.textContent = "♪ Sound: On";
       musicBtn.dataset.state = "playing";
       musicBtn.title = "Turn off sound (M)";
-    } else {
+    } else if (userPaused) {
       musicBtn.textContent = "♪ Sound: Off";
       musicBtn.dataset.state = "paused";
       musicBtn.title = "Turn on sound (M)";
+    } else {
+      musicBtn.textContent = "♪ Sound";
+      musicBtn.dataset.state = "paused";
+      musicBtn.title = "Turn on sound (M)";
     }
+  }
+  const unlockEvents = ["pointerdown", "mousedown", "touchstart", "touchend", "click"];
+  function detachUnlock() {
+    for (const ev of unlockEvents) window.removeEventListener(ev, unlockMusic, { capture: true });
+    window.removeEventListener("keydown", unlockKey, { capture: true });
   }
   function tryPlayMusic() {
     if (!bgm || !bgm.src || !bgm.paused) return;
     const res = bgm.play();
     if (res && typeof res.then === "function") {
-      res.then(() => { updateMusicBtn(); }).catch(() => { updateMusicBtn(); });
+      res.then(() => { detachUnlock(); updateMusicBtn(); }).catch(() => { updateMusicBtn(); });
     } else {
+      detachUnlock();
       updateMusicBtn();
     }
   }
@@ -884,20 +894,24 @@
     if (bgm.paused) { userPaused = false; tryPlayMusic(); }
     else { userPaused = true; bgm.pause(); updateMusicBtn(); }
   }
-  if (bgm && window.PORTRAIT_MUSIC) {
-    bgm.src = window.PORTRAIT_MUSIC;
+  function unlockMusic(e) {
+    if (e && e.target && e.target.closest && e.target.closest("#music-btn")) return;
+    if (!userPaused && bgm.paused) tryPlayMusic();
+  }
+  function unlockKey(e) {
+    if (e.key.toLowerCase() !== "m") unlockMusic(e);
+  }
+  if (bgm) {
+    if (!bgm.getAttribute("src") && window.PORTRAIT_MUSIC) bgm.src = window.PORTRAIT_MUSIC;
     bgm.loop = true;
     bgm.volume = 0.75;
     if (musicBtn) {
       musicBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleMusic(); });
     }
-    const unlockMusic = () => { if (!userPaused && bgm.paused) tryPlayMusic(); };
-    for (const ev of ["pointerdown", "mousedown", "touchstart", "touchend", "click"]) {
+    for (const ev of unlockEvents) {
       window.addEventListener(ev, unlockMusic, { capture: true, passive: true });
     }
-    window.addEventListener("keydown", (e) => {
-      if (e.key.toLowerCase() !== "m") unlockMusic();
-    }, { capture: true });
+    window.addEventListener("keydown", unlockKey, { capture: true });
     tryPlayMusic();
   }
 
