@@ -16,7 +16,7 @@
   const RAMP = "  .:-~=+*?!7%8@0";   // a space means "leave this spot black"
   const BG_RAMP = " .,:;~-";           // characters for the drifting backdrop
   const SCRAMBLE = "!<>-_\\/[]{}=+*^?#%@$&01";
-  const FONT = "'Courier New', ui-monospace, Menlo, monospace";
+  const FONT = "'Courier New', 'Roboto Mono', ui-monospace, Menlo, monospace";
   const CHAR_ASPECT = 0.6;             // monospace glyph width ÷ height
   const CHAR_SIZE = 9.5;               // character height in px: smaller = more detail
   const REVEAL_SECONDS = 3.4;
@@ -73,7 +73,7 @@
   function build() {
     const W = window.innerWidth, H = window.innerHeight;
     const isPhone = W < H || W < 768;
-    const dpr = Math.min(window.devicePixelRatio || 1, isPhone ? 1.5 : 1.75);
+    const dpr = Math.min(window.devicePixelRatio || 1, isPhone ? 3 : 2);
     canvas.width = W * dpr; canvas.height = H * dpr;
     canvas.style.width = W + "px"; canvas.style.height = H + "px";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -82,12 +82,12 @@
     if (!image) return;
 
     // Portrait fills the frame height and runs off the bottom edge on desktop;
-    // on narrow/phone screens, frame closely with higher character density so facial features stay crisp.
+    // on narrow/phone screens, frame closely with readable glyph size and full DPR so colors stay vivid.
     const imgAspect = image.width / image.height;
     const portraitH = W >= H
       ? stage.h * (imgAspect > 1 ? 1.0 : 1.1)
-      : Math.min(stage.h * 0.90, (stage.w * 1.14) / imgAspect);
-    const charTarget = isPhone ? clamp(portraitH / 98, 4.3, 8.2) : CHAR_SIZE;
+      : Math.min(stage.h * 0.88, (stage.w * 1.2) / imgAspect);
+    const charTarget = isPhone ? clamp(portraitH / 78, 6.2, 8.6) : CHAR_SIZE;
     rows = clamp(Math.round(portraitH / charTarget), 40, 108);   // chunky but detailed characters
     cols = Math.round((rows * imgAspect) / CHAR_ASPECT);
     cellH = portraitH / rows; cellW = cellH * CHAR_ASPECT;
@@ -163,7 +163,7 @@
         const base = lumAt(c, r);
         const detail = base - localMean(c, r);
         const inHand = hand && pointInPoly(c / cols, r / rows, hand);
-        const lum = clamp(base + detail * 1.6, 0, 1);
+        const lum = clamp(base + detail * 1.25, 0.04, 1);
 
         const cell = { c, r, R, G, B, lum };
         // Face oval distance (1 = on the edge). Hair = darker cells outside the face.
@@ -327,23 +327,25 @@
   // Character + colour for every cell depend on the theme.
   function applyTheme() {
     document.body.dataset.theme = theme;
+    const isPhone = window.innerWidth < window.innerHeight || window.innerWidth < 768;
+    const sat = isPhone ? 1.45 : 1.38;
     for (const cell of cells) {
       const { lum, R, G, B } = cell;
       // High contrast: shadows thin out, skin and highlights become bright solid glyphs.
       const n = clamp(((theme === "dark" ? lum : 1 - lum) - 0.04) / 0.92, 0, 1);
       // Dark hair still gets light strokes; edge characters get lighter so the outline dissolves.
-      const ink = (0.2 + 0.8 * Math.pow(n, 0.85)) * (0.45 + 0.55 * cell.fade);
+      const ink = ((isPhone ? 0.24 : 0.2) + (isPhone ? 0.76 : 0.8) * Math.pow(n, 0.85)) * (0.45 + 0.55 * cell.fade);
       cell.ink = ink;
-      cell.ch = cell.wisp || RAMP[clamp(Math.round(ink * (RAMP.length - 1)), 0, RAMP.length - 1)];
+      cell.ch = cell.wisp || RAMP[clamp(Math.round(ink * (RAMP.length - 1)), 1, RAMP.length - 1)];
 
       // Colour: the photo's own colour, a little more saturated, at the brightness of the tone.
-      const grey = (R + G + B) / 3, sat = 1.35;
+      const grey = (R + G + B) / 3;
       let r = grey + (R - grey) * sat, g = grey + (G - grey) * sat, b = grey + (B - grey) * sat;
       const m = Math.max(r, g, b, 1);
-      const value = theme === "dark" ? 120 + ink * 135 : 110 - ink * 100;
-      r = (clamp((r / m) * value, 0, 255) & 0xf8);
-      g = (clamp((g / m) * value, 0, 255) & 0xf8);
-      b = (clamp((b / m) * value, 0, 255) & 0xf8);
+      const value = theme === "dark" ? (isPhone ? 140 + ink * 115 : 125 + ink * 130) : 110 - ink * 100;
+      r = clamp(Math.round((r / m) * value), 0, 255) & 0xfc;
+      g = clamp(Math.round((g / m) * value), 0, 255) & 0xfc;
+      b = clamp(Math.round((b / m) * value), 0, 255) & 0xfc;
       cell.color = `rgb(${r},${g},${b})`;
     }
     // Sort by color & opacity so ctx.fillStyle/globalAlpha rarely changes during frame().
@@ -546,7 +548,8 @@
     for (let i = ripples.length - 1; i >= 0; i--) if (t - ripples[i].t > 2.5) ripples.splice(i, 1);
     const rippleWorld = ripples.map((rp) => { const [x, y] = toWorld(rp.x, rp.y); return { x, y, age: t - rp.t }; });
 
-    ctx.font = `bold ${cellH * 1.1}px ${FONT}`;
+    const isPhone = W < H || W < 768;
+    ctx.font = `bold ${cellH * (isPhone ? 1.18 : 1.1)}px ${FONT}`;
     ctx.textBaseline = "top";
     let lastColor = "", lastAlpha = -1;
     const glowing = [];   // characters to re-draw with a light overlay
@@ -739,19 +742,19 @@
   const bloomBlur = document.createElement("canvas");
   const bbctx = bloomBlur.getContext("2d");
   function drawBloom(W, H) {
-    const bw = Math.max(1, Math.ceil(W / 4)), bh = Math.max(1, Math.ceil(H / 4));
+    const bw = Math.max(1, Math.ceil(W / 5)), bh = Math.max(1, Math.ceil(H / 5));
     if (bloom.width !== bw || bloom.height !== bh) {
       bloom.width = bloomBlur.width = bw;
       bloom.height = bloomBlur.height = bh;
     }
     bctx.drawImage(canvas, 0, 0, bw, bh);
     bbctx.clearRect(0, 0, bw, bh);
-    bbctx.filter = "blur(2px)";
+    if ("filter" in bbctx) bbctx.filter = "blur(2px)";
     bbctx.drawImage(bloom, 0, 0, bw, bh);
-    bbctx.filter = "none";
+    if ("filter" in bbctx) bbctx.filter = "none";
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.58;
+    ctx.globalAlpha = W < H || W < 768 ? 0.68 : 0.6;
     ctx.drawImage(bloomBlur, 0, 0, W, H);
     ctx.restore();
   }
