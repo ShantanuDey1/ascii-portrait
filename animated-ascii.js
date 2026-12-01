@@ -327,14 +327,16 @@
   // Character + colour for every cell depend on the theme.
   function applyTheme() {
     document.body.dataset.theme = theme;
-    const isPhone = window.innerWidth < window.innerHeight || window.innerWidth < 768;
-    const sat = isPhone ? 1.45 : 1.38;
+    // One colour mapping for every screen. Phones used to get their own brighter,
+    // more saturated mapping, but that only compensated for the broken vignette
+    // and made colours differ from the desktop version.
+    const sat = 1.38;
     for (const cell of cells) {
       const { lum, R, G, B } = cell;
       // High contrast: shadows thin out, skin and highlights become bright solid glyphs.
       const n = clamp(((theme === "dark" ? lum : 1 - lum) - 0.04) / 0.92, 0, 1);
       // Dark hair still gets light strokes; edge characters get lighter so the outline dissolves.
-      const ink = ((isPhone ? 0.24 : 0.2) + (isPhone ? 0.76 : 0.8) * Math.pow(n, 0.85)) * (0.45 + 0.55 * cell.fade);
+      const ink = (0.2 + 0.8 * Math.pow(n, 0.85)) * (0.45 + 0.55 * cell.fade);
       cell.ink = ink;
       cell.ch = cell.wisp || RAMP[clamp(Math.round(ink * (RAMP.length - 1)), 1, RAMP.length - 1)];
 
@@ -342,7 +344,7 @@
       const grey = (R + G + B) / 3;
       let r = grey + (R - grey) * sat, g = grey + (G - grey) * sat, b = grey + (B - grey) * sat;
       const m = Math.max(r, g, b, 1);
-      const value = theme === "dark" ? (isPhone ? 140 + ink * 115 : 125 + ink * 130) : 110 - ink * 100;
+      const value = theme === "dark" ? 125 + ink * 130 : 110 - ink * 100;
       r = clamp(Math.round((r / m) * value), 0, 255) & 0xfc;
       g = clamp(Math.round((g / m) * value), 0, 255) & 0xfc;
       b = clamp(Math.round((b / m) * value), 0, 255) & 0xfc;
@@ -548,8 +550,7 @@
     for (let i = ripples.length - 1; i >= 0; i--) if (t - ripples[i].t > 2.5) ripples.splice(i, 1);
     const rippleWorld = ripples.map((rp) => { const [x, y] = toWorld(rp.x, rp.y); return { x, y, age: t - rp.t }; });
 
-    const isPhone = W < H || W < 768;
-    ctx.font = `bold ${cellH * (isPhone ? 1.18 : 1.1)}px ${FONT}`;
+    ctx.font = `bold ${cellH * 1.1}px ${FONT}`;
     ctx.textBaseline = "top";
     let lastColor = "", lastAlpha = -1;
     const glowing = [];   // characters to re-draw with a light overlay
@@ -754,7 +755,7 @@
     if ("filter" in bbctx) bbctx.filter = "none";
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = W < H || W < 768 ? 0.68 : 0.6;
+    ctx.globalAlpha = 0.6;
     ctx.drawImage(bloomBlur, 0, 0, W, H);
     ctx.restore();
   }
@@ -764,7 +765,13 @@
     const S = stage;
     if (!vigCache.grad || vigCache.w !== S.w || vigCache.h !== S.h || vigCache.dark !== dark) {
       const cx = S.x + S.w / 2, cy = S.y + S.h / 2;
-      const vig = ctx.createRadialGradient(cx, cy, S.h * 0.45, cx, cy, S.w * 0.66);
+      // Scale the vignette to the screen instead of mixing width and height.
+      // Mixing them inverted the gradient on tall phone screens (inner radius
+      // bigger than the outer one), which painted the middle of the screen
+      // almost black and made the portrait look dim and washed out.
+      const inner = Math.min(S.w, S.h) * 0.45;
+      const outer = Math.hypot(S.w, S.h) * 0.57;
+      const vig = ctx.createRadialGradient(cx, cy, inner, cx, cy, outer);
       vig.addColorStop(0, "rgba(0,0,0,0)");
       vig.addColorStop(1, dark ? "rgba(0,0,0,0.6)" : "rgba(0,0,0,0.25)");
       vigCache = { w: S.w, h: S.h, dark, grad: vig };
